@@ -1,0 +1,15 @@
+# Python environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Secrets & local config
+.env
+.streamlit/secrets.toml
+
+# Testing & OS files
+.pytest_cache/
+.DS_Store
+Thumbs.db
