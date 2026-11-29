@@ -23,15 +23,19 @@ def render_analytics_page(history: list[dict]) -> None:
         return
 
     with st.container(border=True):
-        labels = ["-- Select an experiment --"] + [item["label"] for item in history]
-        selected_label = st.selectbox("Select Saved Experiment", labels, index=0)
+        # Select by position, not label: two runs in the same second share a label.
+        selected_idx = st.selectbox(
+            "Select Saved Experiment",
+            options=[-1] + list(range(len(history))),
+            format_func=lambda i: "-- Select an experiment --" if i < 0 else history[i]["label"],
+            index=0,
+        )
 
-    if selected_label == "-- Select an experiment --":
+    if selected_idx < 0:
         st.info("Select an experiment above to display its graphs.")
         return
 
-    selected_item = next(item for item in history if item["label"] == selected_label)
-    data = selected_item["data"]
+    data = history[selected_idx]["data"]
     analytics = data["analytics"]
 
     # Compact summary strip for selected experiment
@@ -40,6 +44,10 @@ def render_analytics_page(history: list[dict]) -> None:
     m2.metric("Teleportation Fidelity", f"{data['group_a']['teleportation_fidelity']:.4f}")
     m3.metric("CHSH Value (S)", f"{analytics['chsh_value']:.4f}")
     m4.metric("Completed Trials", str(data["group_d"]["completed_trials"]))
+
+    if analytics.get("hardware_mode"):
+        _render_hardware_run_graphs(data, analytics)
+        return
 
     col1, col2 = st.columns(2, gap="medium")
 
@@ -157,3 +165,51 @@ def render_analytics_page(history: list[dict]) -> None:
                 height=340,
             )
             st.plotly_chart(fig4, width="stretch", config=PLOTLY_CONFIG)
+
+
+def _render_hardware_run_graphs(data: dict, analytics: dict) -> None:
+    """Graphs for a run made on the Simulator vs Real Device page (no parameter sweeps there)."""
+    st.info(
+        "This run came from the Simulator vs Real Device page. Parameter sweeps are simulator-only "
+        "(too many circuits for a real device), so the graphs below show this run's own statistics. "
+        "Use the comparison page for the side-by-side view."
+    )
+    col1, col2 = st.columns(2, gap="medium")
+    idx = list(range(1, len(analytics["subbatch_fidelities"]) + 1))
+    with col1:
+        with st.container(border=True):
+            fig = go.Figure(go.Scatter(
+                x=idx, y=analytics["subbatch_fidelities"], mode="lines+markers",
+                line=dict(color="#7C3AED", width=3), name="Fidelity",
+            ))
+            fig.update_layout(
+                title="1. Teleportation Fidelity per Sub-batch", xaxis_title="Sub-batch",
+                yaxis_title="Fidelity", yaxis_range=[0, 1.05], template="plotly_white",
+                margin=dict(l=45, r=20, t=50, b=45), height=340,
+            )
+            st.plotly_chart(fig, width="stretch", config=PLOTLY_CONFIG)
+    with col2:
+        with st.container(border=True):
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=idx, y=analytics["subbatch_chsh"], mode="lines+markers",
+                                     line=dict(color="#1D4ED8", width=3), name="With current setup"))
+            if data["group_c"]["eve_status"] == "Enabled":
+                fig.add_trace(go.Scatter(x=idx, y=analytics["subbatch_chsh_baseline"], mode="lines+markers",
+                                         line=dict(color="#059669", width=2, dash="dot"), name="No-Eve baseline"))
+            fig.add_hline(y=2.0, line_dash="dash", line_color="#0F172A", annotation_text="Classical bound 2.0")
+            fig.update_layout(
+                title="2. CHSH Value per Sub-batch", xaxis_title="Sub-batch", yaxis_title="S",
+                yaxis_range=[0, 3.2], template="plotly_white",
+                margin=dict(l=45, r=20, t=50, b=45), height=340,
+            )
+            st.plotly_chart(fig, width="stretch", config=PLOTLY_CONFIG)
+    with st.container(border=True):
+        chsh_val = analytics["chsh_value"]
+        fig = go.Figure(go.Bar(
+            x=["Measured CHSH (S)"], y=[chsh_val], width=[0.3], text=[f"{chsh_val:.4f}"], textposition="auto",
+            marker_color=["#1D4ED8" if chsh_val > 2.0 else "#DC2626"],
+        ))
+        fig.add_hline(y=2.0, line_dash="dash", line_color="#0F172A", annotation_text="Classical Bound (S = 2.0)")
+        fig.update_layout(title="3. CHSH Value vs. Classical Bound", yaxis_range=[0, 3.1],
+                          template="plotly_white", margin=dict(l=45, r=20, t=50, b=45), height=320)
+        st.plotly_chart(fig, width="stretch", config=PLOTLY_CONFIG)

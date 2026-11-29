@@ -267,9 +267,12 @@ def run_experiment(
     noise_grid = [0.0, 0.08, 0.16, 0.25, 0.33, 0.42, 0.50]
     active_noise_for_sweep = ordered_noise if ordered_noise else ["depolarizing"]
     noise_sweep_fidelities = []
+    # The sweep injects our own noise channels, which a fake-device backend would ignore
+    # (giving a flat line). Always sweep on a plain AerSimulator regardless of the backend.
+    sweep_backend, sweep_is_fake = get_simulator_backend("Qiskit AerSimulator", seed=seed)
     for p_val in noise_grid:
         f_p, _ = _run_teleportation_once(
-            state_label, backend, is_fake, "Noisy Teleportation",
+            state_label, sweep_backend, sweep_is_fake, "Noisy Teleportation",
             active_noise_for_sweep, p_val, None, 0.0, 0.0, sweep_shots, rng, seed
         )
         noise_sweep_fidelities.append(f_p)
@@ -279,7 +282,7 @@ def run_experiment(
         state_label, backend, is_fake, "Ideal Teleportation", [], 0.0, None, 0.0, 0.0, sweep_shots, rng, seed
     )
     comp_noisy, _ = _run_teleportation_once(
-        state_label, backend, is_fake, "Noisy Teleportation",
+        state_label, sweep_backend, sweep_is_fake, "Noisy Teleportation",
         active_noise_for_sweep, noise_prob if noise_prob > 0 else 0.15, None, 0.0, 0.0, sweep_shots, rng, seed
     )
     comp_attack_model = attack_model if attack_model else "Intercept-and-Resend"

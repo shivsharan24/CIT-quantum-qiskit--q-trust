@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from scipy.stats import t as student_t
 from quantum.teleportation import get_target_density_matrix
 
 
@@ -51,12 +52,15 @@ def compute_fidelity(state_label: str, rho_bob: np.ndarray) -> float:
 
 
 def compute_confidence_interval(values: list[float], confidence: float = 0.95) -> tuple[float, float, float, float]:
-    
+    """Mean, sample std-dev and a Student-t confidence interval (small-n correct)."""
     arr = np.asarray(values, dtype=float)
     mean = float(np.mean(arr))
-    std = float(np.std(arr, ddof=1)) if len(arr) > 1 else 0.0
-    z_score = 1.95996 if confidence == 0.95 else 1.95996
-    margin = z_score * (std / math.sqrt(len(arr))) if len(arr) > 1 else 0.0
+    if len(arr) < 2:
+        return mean, 0.0, mean, mean
+    std = float(np.std(arr, ddof=1))
+    # With only ~20 sub-batches the normal z-value (1.96) under-covers; use Student-t.
+    t_crit = float(student_t.ppf(0.5 + confidence / 2.0, df=len(arr) - 1))
+    margin = t_crit * std / math.sqrt(len(arr))
     return mean, std, float(max(0.0, mean - margin)), float(min(1.0, mean + margin))
 
 

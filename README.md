@@ -14,7 +14,7 @@
 
 > * A high CHSH value or attack-detection rate does not, by itself, guarantee complete security.
 
-> * The IBM `FakeManilaV2` backend is a device-inspired software noise model executed via Qiskit Aer—not a real quantum computer.
+> * The IBM `FakeManilaV2` backend is a device-inspired software noise model executed via Qiskit Aer—not a real quantum computer. The **Simulator vs Real Device** page additionally runs the same experiment on a genuine IBM quantum processor.
 
 > * Quantum teleportation does not transmit Alice's unknown input qubit directly through the channel; it uses a shared entangled Bell pair and two classical measurement bits so Bob can reconstruct the state on his qubit.
 
@@ -112,13 +112,35 @@ Against the classical bound $\vert{}S\vert{} \le 2.0$, sub-batches with $S<2.0$ 
 
 * **Analytics data:** Controlled 3-condition comparison and 7-point noise/attack parameter sweeps
 
+### 7\. Real IBM Quantum Hardware (new)
+
+The **Simulator vs Real Device** page runs one identical experiment on three backends and compares them:
+
+| Column | What it is |
+| :---- | :---- |
+| **Aer (ideal simulator)** | Noise-free reference |
+| **FakeManilaV2 (device-noise simulator)** | Software model of an IBM chip's noise |
+| **Real IBM quantum computer** | A genuine QPU, chosen as the least-busy operational device (or picked by name) |
+
+To make that possible the experiment is rebuilt in a *hardware-safe* form (`quantum/hardware_circuits.py`):
+
+* **Deferred measurement.** The `if_test` feed-forward corrections become `CX(q1→q2)` and `CZ(q0→q2)`; only Bob's qubit is measured. This is mathematically identical but needs no mid-circuit measurement.
+* **Ancilla-based Eve.** Intercept-and-resend (measure and resend in basis B) dephases the travelling qubit in basis B, which a CNOT onto an unread ancilla reproduces exactly. The entangling attack (`CRY(θ)`) is already unitary. A mixed-basis attack with probability *p* is run as separate circuits that are weighted in the analysis.
+* **No injected noise on hardware.** All noise on the real device is the device's own. The custom bit/phase/depolarizing channels remain simulator-only.
+* **One lean job.** 10 circuits without Eve (up to 34 with Eve) are sent as a single job instead of the 500+ circuits the full Monte-Carlo runner builds, so it fits a small QPU allowance. Every individual shot is kept and split into 20 sub-batches, so fidelity mean / std-dev / 95 % CI, CHSH per sub-batch, TPR and FPR are computed exactly as in the simulator.
+* **Same code path for all three columns.** Transpile (ISA) → `SamplerV2` job → collect per-shot bits, so differences between columns come from the hardware, not from the software.
+
+Finished and pending jobs are stored in `saved_runs/` (no API keys inside). A pending job can be fetched later by its job ID, and a finished one can be re-opened instantly without the queue.
+
 ## Application Pages
 
 1. **Experiment Lab:** Segmented controls for input state and condition, backend selection (`AerSimulator` or `FakeManilaV2`), sequential noise and Eve attack settings, trial count, optional seed, and a live Qiskit circuit diagram.
 
 2. **Results:** Numerical-only metrics organized into four groups (*Teleportation Performance*, *Entanglement Performance*, *Security and Eavesdropping*, and *Simulation and Statistics*), plus session-isolated history with **Open** and **Delete** actions.
 
-3. **Graphs & Analytics:** Manual selection of a single saved experiment to display four interactive Plotly charts: Fidelity vs. Noise Probability, Ideal vs. Noisy vs. Eavesdropping Fidelity, Attack Detection Rate vs. Attack Parameter, and CHSH Value vs. Classical Bound.
+3. **Simulator vs Real Device:** Connect to IBM Quantum, set the experiment, run both simulators and/or submit to a real device, watch the job, and compare all three side by side (table, charts and a written gap analysis).
+
+4. **Graphs & Analytics:** Manual selection of a single saved experiment to display four interactive Plotly charts: Fidelity vs. Noise Probability, Ideal vs. Noisy vs. Eavesdropping Fidelity, Attack Detection Rate vs. Attack Parameter, and CHSH Value vs. Classical Bound.
 
 ## Architecture
 
@@ -135,9 +157,12 @@ q-trust/
 │   ├── noise.py                        # Sequential Bit-flip, Phase-flip, Depolarizing channels
 │   ├── attacks.py                      # Intercept-and-Resend & Entangling CR_y(theta) attacks
 │   ├── verification.py                 # Sacrificial Bell-pair correlation & CHSH circuits
-│   └── backends.py                     # AerSimulator & FakeManilaV2 wrapper
+│   ├── backends.py                     # AerSimulator & FakeManilaV2 wrapper
+│   ├── hardware_circuits.py            # Hardware-safe teleportation / Bell / CHSH / Eve circuits
+│   └── ibm_runtime.py                  # IBM connection + SamplerV2 executor (real QPU or local stand-in)
 ├── simulation/
 │   ├── monte_carlo.py                  # Batched Monte Carlo runner & parameter sweeps
+│   ├── hardware_runner.py              # Lean real-device runner, analysis, saved runs
 │   └── metrics.py                      # Tomography, fidelity, CHSH & 95% confidence intervals
 ├── database/
 │   ├── supabase_client.py              # Server-side Supabase client (.env / st.secrets)
@@ -146,12 +171,17 @@ q-trust/
 │   ├── styles.py                       # Custom light-theme CSS & KPI cards
 │   ├── experiment_lab.py               # Controls, validation & live circuit visualization
 │   ├── results_page.py                 # 4-group numerical dashboard & session history
-│   └── analytics_page.py               # Manual selector & 4 Plotly analytics graphs
+│   ├── analytics_page.py               # Manual selector & Plotly analytics graphs
+│   └── hardware_page.py                # Simulator vs Real Device page
+├── run_hardware_job.py                 # Command-line job submit/fetch (run before the demo)
+├── saved_runs/                         # Stored real-device jobs (JSON)
 └── tests/
     ├── test_stage2_teleportation.py    # Ideal teleportation across all 4 states
     ├── test_stage3_noise_and_backends.py # Sequential noise physics & FakeManilaV2
     ├── test_stage4_attacks.py          # Intercept-and-Resend & Entangling attacks
-    └── test_stage5_statistics.py       # CHSH, Bell fidelity, TPR/FPR & sweeps
+    ├── test_stage5_statistics.py       # CHSH, Bell fidelity, TPR/FPR & sweeps
+    ├── test_stage6_hardware_path.py    # Hardware-safe circuits, IBM job flow, saved runs, fixes
+    └── test_stage7_ui_smoke.py         # Headless UI tests of every page and both run types
 
 ```
 
@@ -225,6 +255,15 @@ SUPABASE_KEY=your-secret-key
 
 ```
 
+### 4\. (Optional) Connect IBM Quantum hardware
+
+1. Create a free account at [quantum.cloud.ibm.com](https://quantum.cloud.ibm.com) and copy your **API key** from the dashboard.
+2. Give the app the key:
+   * Put `IBM_QUANTUM_TOKEN=...` in `.env` (see `.env.example`). If IBM asks for a specific instance, also set `IBM_QUANTUM_INSTANCE` to the CRN shown on the dashboard.
+3. Optional check that uses **no** quantum time: `python run_hardware_job.py --check`
+
+> **Qiskit version.** This project now requires **Qiskit 2.x** (`qiskit>=2,<3`). Current `qiskit-ibm-runtime` releases are built for Qiskit 2, and an older `qiskit<2` install logs plugin errors. If you upgrade an existing environment, run `pip install -U -r requirements.txt`.
+
 ## Running Locally & Testing
 
 Run the scientific validation suite:
@@ -257,3 +296,25 @@ Open `http://localhost:8501` in your browser.
 | **95% Confidence Interval** | Uncertainty interval around the mean teleportation fidelity |
 
 &nbsp;
+
+## Running on a real device
+
+**From the app:** Simulator vs Real Device → the page connects automatically using the key in `.env` → choose settings and tick the simulators you want (they run automatically) → *Submit to real IBM quantum computer*. The page shows the job ID and status (refreshing every 10 s) and fills in the comparison when the job finishes. Queue time on a free plan can be anything from seconds to hours, which is why finished runs are saved.
+
+**From the command line (recommended a few hours before a demo):**
+
+```
+python run_hardware_job.py --check                       # key + device list, uses no QPU time
+python run_hardware_job.py --state "|+>" --wait          # no Eve, wait and save the result
+python run_hardware_job.py --state "|0>" --attack ir --p 1.0 --wait
+python run_hardware_job.py --attack ent --theta 1.5708   # submit only; fetch later in the app
+```
+
+Then open the app → *Saved runs* → **Load** (finished) or **Fetch** (pending).
+
+## Known limitations
+
+* Teleportation, CHSH and intercept-and-resend are standard textbook protocols; this is an educational simulator, not a proof of cryptographic security.
+* The **S < 2** attack flag is a heuristic. Weak attacks (for example an entangling probe at θ = π/2 gives S ≈ 2.4) are not flagged, and on real hardware device noise alone can occasionally push a sub-batch below 2, which shows up as a non-zero false-positive rate.
+* The real-device path uses no error mitigation; teleportation needs three two-qubit gates plus routing on the chip's coupling map, so real fidelity is noticeably below the simulator's. That gap is the point of the comparison.
+* Parameter sweeps (noise vs fidelity, detection vs attack strength) are simulator-only; they would need hundreds of circuits on hardware.

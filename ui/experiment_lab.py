@@ -87,7 +87,10 @@ def render_experiment_lab(save_callback) -> None:
             backend_name = st.selectbox("Simulation Backend", BACKENDS, index=0)
             is_fake = backend_name != "Qiskit AerSimulator"
             if is_fake:
-                st.caption("FakeManilaV2 simulates IBM device-inspired noise in software (not real hardware).")
+                st.caption(
+                    "FakeManilaV2 simulates IBM device-inspired noise in software (not real hardware). "
+                    "For a real quantum computer use the 'Simulator vs Real Device' page."
+                )
 
             condition = st.segmented_control(
                 "Experiment Condition",

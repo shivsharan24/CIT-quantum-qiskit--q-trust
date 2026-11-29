@@ -107,5 +107,16 @@ def render_results_page(history: list[dict], delete_callback) -> None:
                 },
                 {"Metric": "Experiment Timestamp", "Value": data["timestamp"]},
             ]
+            + [
+                {"Metric": label, "Value": str(gd[key])}
+                for key, label in (
+                    ("job_id", "IBM / Runtime Job ID"),
+                    ("num_circuits", "Circuits Submitted"),
+                    ("total_shots", "Total Shots"),
+                    ("qpu_seconds", "QPU Time Billed (s)"),
+                    ("compiled_max_two_qubit_gates", "Compiled 2-Qubit Gates (max)"),
+                )
+                if key in gd
+            ]
         )
         st.dataframe(d_table, hide_index=True, width="stretch")

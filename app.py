@@ -11,6 +11,7 @@ from database.history_repo import (
 )
 from ui.analytics_page import render_analytics_page
 from ui.experiment_lab import render_experiment_lab
+from ui.hardware_page import render_hardware_page
 from ui.results_page import render_results_page
 from ui.styles import inject_custom_css
 
@@ -28,7 +29,7 @@ def init_session_state() -> None:
 
 
 def render_sidebar() -> str:
-    """Render branded sidebar navigation for the three approved pages."""
+    """Render branded sidebar navigation."""
     st.sidebar.markdown(
         f"""
         <div class="qtrust-brand">
@@ -39,10 +40,10 @@ def render_sidebar() -> str:
         unsafe_allow_html=True,
     )
 
-    pages = ["Experiment Lab", "Results", "Graphs & Analytics"]
-    current_index = pages.index(st.session_state.selected_page)
-    choice = st.sidebar.radio("Navigation", pages, index=current_index)
-    st.session_state.selected_page = choice
+    pages = ["Experiment Lab", "Simulator vs Real Device", "Results", "Graphs & Analytics"]
+    # Bound to session state through a key. (The earlier index=... version changed the widget's
+    # identity on every run, so every second click on a page was silently ignored.)
+    choice = st.sidebar.radio("Navigation", pages, key="selected_page")
 
     st.sidebar.divider()
     if is_database_connected():
@@ -50,7 +51,15 @@ def render_sidebar() -> str:
     else:
         st.sidebar.markdown('<span class="pill pill-amber">In-Session Fallback</span>', unsafe_allow_html=True)
 
-    st.sidebar.caption("Educational simulator — fake backends model device noise in software.")
+    if st.session_state.get("hw_infos"):
+        st.sidebar.markdown('<span class="pill pill-green">IBM Quantum Connected</span>', unsafe_allow_html=True)
+    else:
+        st.sidebar.markdown('<span class="pill pill-slate">IBM Quantum Not Connected</span>', unsafe_allow_html=True)
+
+    st.sidebar.caption(
+        "Educational simulator. Fake backends model device noise in software; "
+        "the 'Simulator vs Real Device' page runs on real IBM hardware."
+    )
     return choice
 
 
@@ -64,6 +73,8 @@ def main() -> None:
 
     if page == "Experiment Lab":
         render_experiment_lab(save_callback=lambda rec: save_experiment(session_id, rec))
+    elif page == "Simulator vs Real Device":
+        render_hardware_page(save_callback=lambda rec: save_experiment(session_id, rec))
     elif page == "Results":
         history = list_experiments(session_id)
         render_results_page(
