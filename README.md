@@ -243,22 +243,6 @@ streamlit run app.py
 
 Open `http://localhost:8501` in your browser.
 
-## Public Deployment (Streamlit Community Cloud)
-
-1. Push this repository to a public GitHub repository (`.env` and `.streamlit/secrets.toml` are excluded via `.gitignore`).
-
-2. Go to [share.streamlit.io](https://share.streamlit.io), select the repository, branch `main`, and main file `app.py` (Python `3.12`).
-
-3. Under **Advanced settings \-\> Secrets**, add:
-
-```
-SUPABASE_URL = "https://your-project-id.supabase.co"
-SUPABASE_KEY = "your-secret-key"
-
-```
-
-4. Click **Deploy** to publish the app at a public URL with no visitor login required.
-
 ## Metrics Reference
 
 | Metric | Meaning |
