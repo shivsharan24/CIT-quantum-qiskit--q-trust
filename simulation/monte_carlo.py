@@ -1,4 +1,3 @@
-"""Monte Carlo experiment runner, controlled comparisons, and sweep generator."""
 
 import math
 import time
@@ -32,7 +31,7 @@ def _make_channel_hook(
     eve_basis: Optional[str],
     theta: float,
 ):
-    """Build the appropriate channel hook for teleportation or sacrificial Bell circuits."""
+    
     if condition == "Noisy Teleportation" and not is_fake_backend and noise_models and noise_prob > 0.0:
         return lambda qc, q: apply_sequential_channel_noise(qc, q, noise_models, noise_prob)
 
@@ -40,7 +39,7 @@ def _make_channel_hook(
         if attack_model == "Intercept-and-Resend" and eve_basis in ("X", "Z"):
             return lambda qc, q, b=eve_basis: apply_intercept_and_resend(qc, q, b)
         if attack_model == "Entangling Interaction" and theta > 0.0:
-            # Ancilla qubit is always the last qubit on the circuit
+            
             return lambda qc, q, t=theta: apply_entangling_attack(qc, q, qc.num_qubits - 1, t)
 
     return None
@@ -60,8 +59,8 @@ def _run_teleportation_once(
     rng: np.random.Generator,
     seed: Optional[int],
 ) -> tuple[float, np.ndarray]:
-    """Run one tomography experiment (X, Y, Z) and return (fidelity, rho_bob)."""
-    # Determine branch weights for Intercept-and-Resend (fast batched Monte Carlo)
+    
+    
     if condition == "Teleportation with Eve" and attack_model == "Intercept-and-Resend":
         probs = [1.0 - intercept_prob, 0.5 * intercept_prob, 0.5 * intercept_prob]
         counts_per_branch = rng.multinomial(shots, probs)
@@ -114,7 +113,7 @@ def _run_sacrificial_chsh(
     rng: np.random.Generator,
     seed: Optional[int],
 ) -> float:
-    """Measure CHSH S-parameter using separate sacrificial Bell pairs."""
+    
     if condition == "Teleportation with Eve" and attack_model == "Intercept-and-Resend":
         probs = [1.0 - intercept_prob, 0.5 * intercept_prob, 0.5 * intercept_prob]
         counts_per_branch = rng.multinomial(shots, probs)
@@ -161,7 +160,7 @@ def _run_bell_correlations(
     rng: np.random.Generator,
     seed: Optional[int],
 ) -> tuple[dict[str, float], float]:
-    """Measure <XX>, <YY>, <ZZ> and Bell-state fidelity F(Phi+) on sacrificial pairs."""
+    
     if condition == "Teleportation with Eve" and attack_model == "Intercept-and-Resend":
         probs = [1.0 - intercept_prob, 0.5 * intercept_prob, 0.5 * intercept_prob]
         counts_per_branch = rng.multinomial(shots, probs)
@@ -208,13 +207,13 @@ def run_experiment(
     trials: int,
     seed: Optional[int] = None,
 ) -> dict[str, Any]:
-    """Execute a complete Q-TRUST experiment and return all 4 result groups + analytics data."""
+    
     t_start = time.perf_counter()
     rng = np.random.default_rng(seed)
     ordered_noise = validate_noise_config(noise_models, noise_prob) if noise_models else []
     backend, is_fake = get_simulator_backend(backend_name, seed=seed)
 
-    # Split trials into 20 statistical sub-batches for mean, std dev, CI, and TPR/FPR
+    
     n_batches = 20
     shots_per_batch = max(20, trials // n_batches)
 
@@ -238,7 +237,7 @@ def run_experiment(
         )
         batch_chsh.append(s_val)
 
-        # Unattacked baseline under same backend/noise to measure False-Positive Rate
+        
         base_cond = "Noisy Teleportation" if condition == "Noisy Teleportation" else "Ideal Teleportation"
         s_base = _run_sacrificial_chsh(
             backend, is_fake, base_cond, ordered_noise, noise_prob,
@@ -256,15 +255,15 @@ def run_experiment(
     )
     chsh_mean = float(np.mean(batch_chsh))
 
-    # Detection rule: S < 2.0 on sacrificial Bell pairs
+    
     eve_enabled = condition == "Teleportation with Eve"
     det_rate = float(np.mean([1.0 if s < 2.0 else 0.0 for s in batch_chsh]))
     fpr = float(np.mean([1.0 if s < 2.0 else 0.0 for s in baseline_chsh]))
     tpr = det_rate if eve_enabled else 0.0
 
-    # --- Analytics Data (Graphs 1, 2, 3, 4) ---
+  
     sweep_shots = min(trials, 600)
-    # Graph 1: Fidelity vs Noise Probability
+    
     noise_grid = [0.0, 0.08, 0.16, 0.25, 0.33, 0.42, 0.50]
     active_noise_for_sweep = ordered_noise if ordered_noise else ["depolarizing"]
     noise_sweep_fidelities = []
@@ -275,7 +274,7 @@ def run_experiment(
         )
         noise_sweep_fidelities.append(f_p)
 
-    # Graph 2: Controlled 3-condition comparison within same workflow
+   
     comp_ideal, _ = _run_teleportation_once(
         state_label, backend, is_fake, "Ideal Teleportation", [], 0.0, None, 0.0, 0.0, sweep_shots, rng, seed
     )
@@ -291,7 +290,7 @@ def run_experiment(
         [], 0.0, comp_attack_model, comp_p, comp_theta, sweep_shots, rng, seed
     )
 
-    # Graph 3: Attack detection rate vs Eve parameter
+    
     eve_grid = [0.0, 0.17, 0.33, 0.50, 0.67, 0.83, 1.00]
     eve_sweep_detection = []
     for param in eve_grid:
